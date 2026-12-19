@@ -1,98 +1,71 @@
-# ai-chat
+# AI 文档问答（RAG）
 
-这是基于Vue3开发的 DeepSeek 的本地 RAG 文档问答
+基于 DeepSeek 的本地 RAG 文档问答：选 Markdown 文档 → 切块 → 向量化 → 检索 → 重排 → 让模型只根据资料回答，并附来源。
 
-## 技术栈
+## 效果
 
-- Vue 3（组合式 API + `<script setup>`）
-- Vue Router 5（history 模式、懒加载、全局守卫）
-- Pinia 4（组合式 store）
-- Vite 8
-- TypeScript（`vue-tsc` 做类型检查）
-- SCSS（全局变量自动注入）
-- Axios（统一封装拦截器）
-- pinia-plugin-persistedstate（状态持久化）
-- unplugin-auto-import / unplugin-vue-components（免手写 import）
-- ESLint 10 + Prettier
-- microsoft/fetch-event-source（实现对话）
+- 同一份文档（40,256 字符）：整篇塞给模型要 **13,932 token**；检索后只送 3 块，约 **400 token**
+- 评测集 4 题全过 **4/4**（口语化、跨文档、多轮指代）
+- 块、向量、聊天记录都存 IndexedDB，刷新页面不用重新算
 
-## 快速开始
+## 架构
+
+```
+上传 .md
+   │ chunkMarkDown()   按 ##/### 和字段切块 → 150 块
+   │ embedTexts()      每块 → 1024 维向量（BAAI/bge-m3）
+   ▼
+IndexedDB  块 + 向量 + 聊天记录
+   │
+提问 ─ rewriteQuery()   代词改写成完整问句
+     ─ vectorRetrieve() 余弦相似度 → 召回 top 10
+     ─ rerank()         模型看标题选 3 块
+     ─ system prompt    资料进 system；历史只留最近 3 轮
+     ─ streamChat()     SSE 流式回答 + usage
+     ▼
+   回答 + 参考来源（可展开原文）
+```
+
+## 怎么跑
+
+后端 `ai-chat-server`：
 
 ```bash
+cd ai-chat-server
+npm install
+# .env 里配 DEEPSEEK_API_KEY、SILICONFLOW_API_KEY
+node server.js
+```
+
+前端 `ai-chat`：
+
+```bash
+cd ai-chat
 npm install
 npm run dev
 ```
 
-## 可用脚本
+打开 http://localhost:5173/chat
 
-- `npm run dev` 启动开发服务器（默认 http://localhost:5173）
-- `npm run build` 打包到 `dist/`
-- `npm run preview` 本地预览打包产物
-- `npm run type-check` 全量类型检查
-- `npm run lint` ESLint 检查并自动修复
-- `npm run format` Prettier 格式化 `src/`
+## 技术栈
 
-## 目录结构
+- 前端：Vue 3 + TypeScript + Vite + Element Plus
+- 后端：Node + Express（SSE 转发）
+- LLM：DeepSeek `deepseek-flash`
+- Embedding：硅基流动 `BAAI/bge-m3`
 
-```
-ai-chat/
-├── public/                # 静态资源，构建时原样拷贝
-├── src/
-│   ├── api/               # 接口定义，按业务模块分文件
-│   ├── assets/            # 需要被构建处理的资源（图片、字体）
-│   ├── components/        # 可复用组件
-│   ├── layouts/
-│   │   └── DefaultLayout.vue
-│   ├── router/
-│   │   ├── index.ts       # createRouter 实例
-│   │   ├── routes.ts      # 路由表
-│   │   └── guards.ts      # 全局守卫（标题、鉴权）
-│   ├── stores/
-│   │   ├── index.ts       # createPinia 实例 + 持久化插件
-│   │   ├── user.ts        # 用户状态（token、登录、登出）
-│   │   └── counter.ts     # 示例 store
-│   ├── styles/
-│   │   ├── index.scss     # 全局样式与重置
-│   │   └── variables.scss # 全局变量（已自动注入）
-│   ├── utils/
-│   │   └── request.ts    # axios 实例 + 拦截器
-│   ├── views/             # 页面级组件
-│   ├── App.vue
-│   └── main.ts
-├── .env                   # 共用环境变量
-├── .env.development
-├── .env.production
-├── tsconfig.json          # 项目引用，指向下面两个
-├── tsconfig.app.json     # src 的配置（DOM 环境）
-├── tsconfig.node.json    # 构建脚本的配置（Node 环境）
-├── vite.config.ts
-└── package.json
-```
+## 关键设计 & 踩过的坑
 
-## 约定
+- **切块按文档结构走**：`##` / `###` 标题 + 字段行，不是按字数硬切；不然一个参数的定义会被切碎
+- **代码块降权**：示例代码里的重复命中会把定义挤掉 → 代码块命中 ×0.2
+- **`temperature: 0`**：检索链路（改写 / 重排）必须确定性，否则同一个问题两次结果不一样
+- **Vue 的 Proxy 不能结构化克隆** → 存 IndexedDB 前 `JSON.parse(JSON.stringify(...))`
+- **IndexedDB 的 `req.result` 必须在 `onsuccess` 里读**
+- **embedding 模型不能混用** → 存了模型名，不一致就清空 + 警告
+- **重复选同一个文件会重复追加** → 按 `doc` 名覆盖，保证幂等
+- **API Key 不在前端**：浏览器 → 自己的 Node（SSE 转发）→ DeepSeek
 
-**路径别名**：`@` 指向 `src/`，写 `import Foo from '@/components/Foo.vue'`，别用 `../../`。
+## 目录
 
-**环境变量**：只有 `VITE_` 前缀的变量会被打进客户端代码。取值用 `import.meta.env.VITE_API_BASE_URL`。
-
-**开发代理**：`vite.config.ts` 里 `/api` 转发到 `http://localhost:8080`，改成你的后端地址即可，这样开发期不用处理 CORS。
-
-**路由**：在 `src/router/routes.ts` 加条目。需要登录的页面加 `meta: { requiresAuth: true }`，守卫会自动拦截并带上 `redirect`。
-
-**状态**：一个业务模块一个 store 文件。组件里解构 state 要用 `storeToRefs`，否则会丢响应性：
-
-```ts
-const store = useCounterStore()
-const { count } = storeToRefs(store)   // 保持响应
-const { increment } = store            // action 直接取没问题
-```
-
-**接口**：在 `src/api/` 按模块建文件，内部调 `@/utils/request`。拦截器已经剥掉外层 `{ code, message, data }`，业务代码里拿到的就是 `data`。响应结构不一致的话改 `request.ts` 的响应拦截器。
-
-**持久化**：给 store 加 `persist: true` 存全部 state，或 `persist: { pick: ['token'] }` 只存指定字段。
-
-## 待办
-
-- [ ] 把 `src/stores/user.ts` 里的 mock 登录换成真实接口
-- [ ] 确认 `vite.config.ts` 的代理目标地址
-- [ ] 确认 `.env.production` 的 API 地址
+- `ai-chat/` 前端
+- `ai-chat-server/` 后端
