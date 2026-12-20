@@ -1,6 +1,8 @@
+import { API_BASE } from '@/api/base'
+
 export async function rewriteQuery(question: string, recent: { role: string, content: string }[]): Promise<string> {
   const history = recent.map((m) => `${m.role === 'user' ? '用户' : '助手'}：${String(m.content).slice(0, 120)}`).join('\n')
-  const ENDPOINT = 'http://localhost:3001/api/chat'
+  const ENDPOINT = `${API_BASE}/api/chat`
 
   const res = await fetch(ENDPOINT, {
     method: 'POST',

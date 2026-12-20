@@ -1,10 +1,14 @@
+import { API_BASE } from '@/api/base'
+
+const ENDPOINT = `${API_BASE}/api/embed`
+
 export async function embedTexts(texts: string[]): Promise<number[][]> {
   const out: number[][] = []
   const BATCH = 32
 
   for (let i = 0; i < texts.length; i += BATCH) {
     const batch = texts.slice(i, i + BATCH)
-    const res = await fetch('http://localhost:3001/api/embed', {
+    const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

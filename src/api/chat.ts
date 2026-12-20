@@ -1,4 +1,5 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
+import { API_BASE } from '@/api/base'
 
 export type ChatRole = 'system' | 'user' | 'assistant'
 
@@ -18,7 +19,7 @@ export interface ChatStreamHandlers {
   onUsage?: (usage: any) => void
 }
 
-const ENDPOINT = 'http://localhost:3001/api/chat'
+const ENDPOINT = `${API_BASE}/api/chat`
 const MODEL = 'deepseek-flash'
 
 /**

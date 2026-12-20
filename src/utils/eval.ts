@@ -2,7 +2,9 @@ import type { ChunkModel } from './chunk'
 import { vectorRetrieve } from './retrieve'
 import { rerank } from './rerank'
 import { rewriteQuery } from './rewrite'
+import { API_BASE } from '@/api/base'
 
+const ENDPOINT = `${API_BASE}/api/chat`
 export interface EvalCase {
   q: string
   expect: string[]      // 答案里必须出现这些词
@@ -44,7 +46,7 @@ export async function runEval(chunks: ChunkModel[]): Promise<EvalResult[]> {
       .join('\n\n')
 
     // 评测用非流式：一次拿完整答案，好判断
-    const res = await fetch('http://localhost:3001/api/chat', {
+    const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

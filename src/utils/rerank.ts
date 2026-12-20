@@ -1,8 +1,9 @@
 import type { ChunkModel } from './chunk';
+import { API_BASE } from '@/api/base'
 
 export async function rerank(question: string, candidates: ChunkModel[]): Promise<ChunkModel[]> {
   const list = candidates.map((c, i) => `${i}: [${c.doc ?? '未知'}] ${c.title}`).join('\n')
-  const ENDPOINT = 'http://localhost:3001/api/chat'
+  const ENDPOINT = `${API_BASE}/api/chat`
 
   const res = await fetch(ENDPOINT, {
     method: 'POST',

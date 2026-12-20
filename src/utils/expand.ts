@@ -1,5 +1,9 @@
+import { API_BASE } from '@/api/base'
+
+const ENDPOINT = `${API_BASE}/api/chat`
+
 export async function expandQuery(question: string): Promise<string> {
- const res = await fetch('http://localhost:3001/api/chat', {
+ const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
